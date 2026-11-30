@@ -12,13 +12,14 @@
     "test": "npm run test -w apps/api && npm run test -w apps/web",
     "test:integration": "npm run test:integration -w apps/api",
     "dev:api": "npm run dev -w apps/api",
-    "dev:web": "npm run dev -w apps/web",
+    "dev:web": "node scripts/v2/dev-web.mjs",
     "db:deploy": "npm run db:deploy -w apps/api",
     "db:validate": "npm run db:validate -w apps/api",
     "typecheck:tools": "tsc -p scripts/tsconfig.json",
     "test:auth": "npm run test:auth -w apps/web",
     "import:legacy": "node --import tsx scripts/v2/import-legacy.ts",
-    "test:ui": "node scripts/v2/ui-smoke.mjs"
+    "test:ui": "node scripts/v2/ui-smoke.mjs",
+    "test:dev-web": "node --test scripts/v2/dev-web.test.mjs"
   },
   "dependencies": {},
   "devDependencies": {
