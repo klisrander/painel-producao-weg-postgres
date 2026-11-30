@@ -33,18 +33,19 @@ Preencha o `.env` privado e o mapeamento aprovado pela TI. O arquivo de exemplo 
 LOCAL_DATABASE_PASSWORD='uma-senha-local' docker compose up -d
 ```
 
-Use a mesma senha na URL do banco. Carregue o `.env` no terminal/processo com a ferramenta adotada pela equipe. O arquivo não é lido nem enviado ao navegador automaticamente. Em PowerShell, configure as variáveis na sessão; não publique o arquivo.
+Use a mesma senha na URL do banco. Na interface de desenvolvimento, `npm run dev:web` carrega automaticamente o `.env` da raiz. Nos comandos diretos do Prisma e da API abaixo, o Node carrega esse arquivo com `--env-file`.
 
 ```sh
-npm run generate
-npm run db:validate
-npm run db:deploy
+node --env-file=.env node_modules/prisma/build/index.js generate --schema apps/api/prisma/schema.prisma
+node --env-file=.env node_modules/prisma/build/index.js validate --schema apps/api/prisma/schema.prisma
+node --env-file=.env node_modules/prisma/build/index.js migrate deploy --schema apps/api/prisma/schema.prisma
 npm run build
-npm run dev:api
-# Em outro terminal com as mesmas variáveis:
+node --env-file=.env apps/api/dist/main.js
+# Em outro terminal na raiz:
 npm run dev:web
 ```
 
+No Windows/PowerShell, use `npm.cmd` para os comandos npm. Veja [inicialização local e correção de NODE_OPTIONS](docs/desenvolvimento-local.md).
 Abra `http://localhost:3000`. A primeira estrutura é cadastrada pelo administrador autorizado externamente, em **Cadastros**. Não há dados de produção ou usuários reais no repositório.
 
 ## Validação
@@ -55,6 +56,7 @@ Use **um banco exclusivo para testes** e uma instância Redis de teste. Os teste
 npm run generate
 npm run build
 npm run typecheck:tools
+npm run test:dev-web
 npm test
 TEST_DATABASE_URL='postgresql://usuario:senha@localhost:5432/panel_test' npm run test:integration
 TEST_REDIS_URL='redis://localhost:6379' npm run test:auth
