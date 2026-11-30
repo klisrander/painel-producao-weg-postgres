@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { fileURLToPath } from "node:url";
 const config: NextConfig = {
   poweredByHeader: false,
   webpack(config) {
@@ -7,7 +8,8 @@ const config: NextConfig = {
   },
   output:
     process.env.WEG_BUILD_STANDALONE === "false" ? undefined : "standalone",
-  outputFileTracingRoot: new URL("../..", import.meta.url).pathname,
+  outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
+  turbopack: {},
   experimental: { cpus: 1 },
   transpilePackages: ["@panel/contracts", "@panel/domain"],
   async headers() {
