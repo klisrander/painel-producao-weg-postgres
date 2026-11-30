@@ -9,6 +9,26 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  windows-development:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: painel produção
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: painel produção
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: painel produção/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run build -w packages/contracts
+      - run: npm run build -w packages/domain
+      - run: npm run test:dev-web
   verify:
     runs-on: ubuntu-latest
     services:

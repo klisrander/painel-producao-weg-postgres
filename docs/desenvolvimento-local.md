@@ -19,6 +19,12 @@ Use `npm.cmd run dev:web`. O inicializador lê o arquivo pela API `process.loadE
 
 Os comandos diretos do Prisma e da API compilada continuam usando `node --env-file=.env`, conforme suas instruções. Essa correção é específica da inicialização de desenvolvimento da interface.
 
+## Erro `failed to canonicalize path /C:/Users/...` no Windows
+
+A configuração antiga usava `.pathname` de uma URL de arquivo como caminho do sistema. Isso produzia `/C:/...` no Windows e mantinha caracteres codificados em nomes de pastas. A configuração atual usa `fileURLToPath()` para converter corretamente tanto a unidade do Windows quanto espaços e acentos.
+
+Atualize o projeto com `git pull --ff-only` e execute `npm.cmd run dev:web`. O início do log atualizado mostra `node scripts/v2/dev-web.mjs`; se aparecer `npm run dev -w apps/web`, a cópia local ainda usa o script antigo. Não é necessário mudar a pasta do projeto ou as variáveis globais do Windows para corrigir esse caminho.
+
 ## Arquivo de ambiente alternativo
 
 Para uma configuração local específica, o inicializador aceita um caminho alternativo:
@@ -32,4 +38,4 @@ O caminho relativo parte da raiz do projeto. Variáveis já definidas no process
 
 ## Verificação automatizada
 
-`npm run test:dev-web` inicia o Next.js em uma porta local temporária, verifica uma rota HTTP e confirma que uma variável de um arquivo temporário chega ao processo da interface. O teste usa configuração sintética e não acessa o Keycloak corporativo.
+`npm run test:dev-web` inicia o Next.js com Webpack e Turbopack em portas locais temporárias, verifica rotas HTTP e confirma que uma variável de um arquivo temporário chega ao processo da interface. Os testes usam configuração sintética e não acessam o Keycloak corporativo. A CI executa também no Windows, com o projeto em uma pasta com espaço e acento.
