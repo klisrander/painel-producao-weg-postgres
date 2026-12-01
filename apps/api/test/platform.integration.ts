@@ -734,6 +734,83 @@ test(
         },
       );
       await t.test(
+        "Excel and CSV exports include all filtered pages and enforce unit and report permissions",
+        async () => {
+          for (let i = 0; i < 12; i++) {
+            const saved = await request("production", "POST", {
+              operationDate: "2026-11-18",
+              lineStageId: ls.id,
+              shiftId: shift.id,
+              quantity: 100 + i,
+              defects: 0,
+            });
+            assert.equal(saved.status, 201, JSON.stringify(saved.data));
+          }
+          const history = await request("production?" + query + "&pageSize=10");
+          assert.equal(history.data.items.length, 10);
+          assert.ok(history.data.total > 10);
+          const get = (file: string, bearer = admin) =>
+            fetch(
+              base +
+                "/export/" +
+                file.replace(".", "/") +
+                "?" +
+                query +
+                "&pageSize=10&locale=en-US",
+              { headers: { Authorization: "Bearer " + bearer } },
+            );
+          const csv = await get("production.csv");
+          assert.equal(csv.status, 200);
+          assert.match(
+            csv.headers.get("content-disposition") || "",
+            /production-2026-11-16-2026-11-18.csv/,
+          );
+          const text = await csv.text();
+          assert.match(text, /"Operational date";"Line";"Stage"/);
+          assert.equal(
+            text.trim().split("\r\n").length,
+            history.data.total + 1,
+          );
+          const excel = await get("production.xlsx");
+          assert.equal(excel.status, 200);
+          assert.match(
+            excel.headers.get("content-type") || "",
+            /spreadsheetml.sheet/,
+          );
+          const bytes = new Uint8Array(await excel.arrayBuffer());
+          assert.deepEqual([...bytes.slice(0, 2)], [0x50, 0x4b]);
+          const xml = new TextDecoder().decode(bytes),
+            sheet = xml.slice(
+              xml.indexOf("<worksheet "),
+              xml.indexOf("</worksheet>") + 12,
+            );
+          assert.equal(
+            (sheet.match(/<row\b/g) || []).length,
+            history.data.total + 1,
+          );
+          assert.doesNotMatch(sheet, /<f>/);
+          assert.equal((await get("stops.xlsx")).status, 200);
+          assert.equal((await get("summary.xlsx")).status, 200);
+          assert.equal((await get("production.xlsx", reader)).status, 403);
+          assert.equal(
+            (await get("production.xlsx", await token("admin", ["unit-b"])))
+              .status,
+            403,
+          );
+          assert.equal(
+            (await fetch(base + "/export/production/xlsx?" + query)).status,
+            401,
+          );
+          const summary = await request("summary?" + query);
+          assert.ok(
+            summary.data.rows.every(
+              (row: { stageId: string; lineId: string }) =>
+                row.stageId && row.lineId,
+            ),
+          );
+        },
+      );
+      await t.test(
         "no password, local role, membership or administrator tables exist",
         async () => {
           const result = await connection.query(

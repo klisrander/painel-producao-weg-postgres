@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { mockProvider } from "./mock-oidc.mjs";
 import { GET as login } from "../app/api/auth/login/route";
 import { GET as callback } from "../app/api/auth/callback/route";
@@ -13,6 +14,7 @@ import {
   IDLE_MS,
 } from "../lib/session";
 import { POST as backchannel } from "../app/api/auth/backchannel/route";
+import { GET as backend } from "../app/api/backend/[...path]/route";
 const redis = process.env.TEST_REDIS_URL;
 test(
   "OIDC code/PKCE/nonce/state, one-use flows and server-only sessions",
@@ -29,6 +31,26 @@ test(
     });
     const provider = await mockProvider();
     process.env.OIDC_ISSUER = provider.issuer;
+    let forwardedPath = "",
+      forwardedAuthorization = "";
+    const upstream = createServer((request, response) => {
+      forwardedPath = request.url || "";
+      forwardedAuthorization = request.headers.authorization || "";
+      response.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+      response.setHeader(
+        "Content-Disposition",
+        'attachment; filename="synthetic.xlsx"',
+      );
+      response.end("synthetic-xlsx-body");
+    });
+    await new Promise<void>((resolve) =>
+      upstream.listen(0, "127.0.0.1", resolve),
+    );
+    process.env.API_INTERNAL_URL =
+      "http://127.0.0.1:" + (upstream.address() as { port: number }).port;
     try {
       const response = await login(),
         url = response.headers.get("Location")!;
@@ -54,6 +76,50 @@ test(
         }),
       );
       assert.equal(s?.tokens.accessToken, "synthetic-access-token");
+      const exportPath = {
+        params: Promise.resolve({ path: ["export", "production", "xlsx"] }),
+      };
+      const report = await backend(
+        new Request(
+          "http://localhost:3000/api/backend/export/production/xlsx?areaId=synthetic",
+          { headers: { cookie: sessionCookie } },
+        ),
+        exportPath,
+      );
+      assert.equal(report.status, 200);
+      assert.equal(await report.text(), "synthetic-xlsx-body");
+      assert.match(
+        report.headers.get("content-type") || "",
+        /spreadsheetml.sheet/,
+      );
+      assert.equal(
+        report.headers.get("content-disposition"),
+        'attachment; filename="synthetic.xlsx"',
+      );
+      assert.equal(forwardedPath, "/export/production/xlsx?areaId=synthetic");
+      assert.equal(forwardedAuthorization, "Bearer synthetic-access-token");
+      assert.equal(
+        (
+          await backend(
+            new Request(
+              "http://localhost:3000/api/backend/export/production/xlsx",
+            ),
+            exportPath,
+          )
+        ).status,
+        401,
+      );
+      assert.equal(
+        (
+          await backend(
+            new Request("http://localhost:3000/api/backend/export/../xlsx", {
+              headers: { cookie: sessionCookie },
+            }),
+            { params: Promise.resolve({ path: ["export", "..", "xlsx"] }) },
+          )
+        ).status,
+        404,
+      );
       assert.equal(
         (await callback(request)).headers.get("Location"),
         "http://localhost:3000/?auth=failed",
@@ -150,6 +216,7 @@ test(
     } finally {
       await closeStore();
       await provider.close();
+      await new Promise<void>((resolve) => upstream.close(() => resolve()));
     }
   },
 );

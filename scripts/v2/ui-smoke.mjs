@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { workbook } from "../../packages/domain/dist/index.js";
 import { spawn } from "node:child_process";
 import { chromium } from "playwright";
 import { permissions } from "../../packages/contracts/dist/index.js";
@@ -74,6 +76,8 @@ const summaryRows = shifts.flatMap((s, i) =>
   ["2026-11-16", "2026-11-17"].map((date, n) => ({
     date,
     lineStageId: uid(7),
+    stageId: stage.id,
+    lineId: line.id,
     line: line.name,
     stage: stage.name,
     shift: s.name,
@@ -86,6 +90,20 @@ const summaryRows = shifts.flatMap((s, i) =>
     metrics: { ppm: 2381, efficiency: 91, target: 4188, achieved: true },
   })),
 );
+const nextStage = { ...stage, id: uid(60), code: "S2", name: "Etapa seguinte" };
+area.stages.push(nextStage);
+line.stages.push({ id: uid(61), lineId: line.id, stageId: nextStage.id });
+summaryRows.push({
+  ...summaryRows[0],
+  lineStageId: uid(61),
+  stageId: nextStage.id,
+  quantity: 0,
+  defects: 0,
+  stage: nextStage.name,
+  capacity: null,
+  rate: null,
+  metrics: { ppm: 0, efficiency: null, target: null, achieved: null },
+});
 const production = {
   id: uid(30),
   operationDate: "2026-11-17T00:00:00Z",
@@ -233,13 +251,48 @@ try {
     await context.route("**/api/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       let data;
+      if (
+        path.endsWith("/targets") &&
+        new URL(route.request().url()).searchParams.get("date") === "2099-01-01"
+      ) {
+        await route.fulfill({
+          status: 503,
+          json: { code: "service_unavailable" },
+        });
+        return;
+      }
+      if (path.includes("/export/")) {
+        await route.fulfill({
+          body: Buffer.from(
+            workbook([{ name: "Synthetic", rows: [["Quantity"], [0]] }]),
+          ),
+          contentType:
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          headers: {
+            "Content-Disposition": 'attachment; filename="synthetic.xlsx"',
+          },
+        });
+        return;
+      }
       if (path === "/api/auth/session")
         data = { authenticated: true, principal };
       else if (path === "/api/auth/activity") data = { active: true };
       else if (path.endsWith("/tree")) data = tree;
-      else if (path.endsWith("/summary"))
-        data = { quantity: 24000, defects: 60, count: 6, rows: summaryRows };
-      else if (path.endsWith("/production"))
+      else if (path.endsWith("/summary")) {
+        const query = new URL(route.request().url()).searchParams;
+        const rows = summaryRows.filter(
+          (row) =>
+            row.date >= query.get("from") &&
+            row.date <= query.get("to") &&
+            (!query.get("stageId") || row.stageId === query.get("stageId")),
+        );
+        data = {
+          quantity: rows.reduce((n, row) => n + row.quantity, 0),
+          defects: rows.reduce((n, row) => n + row.defects, 0),
+          count: rows.length,
+          rows,
+        };
+      } else if (path.endsWith("/production"))
         data = { items: [production], total: 1, page: 1, pageSize: 30 };
       else if (path.endsWith("/stops"))
         data = { items: [stop], total: 1, page: 1, pageSize: 30 };
@@ -299,8 +352,38 @@ try {
         `${label}: small field font`,
       );
     }
+    await page.getByLabel("De", { exact: true }).fill("2026-11-16");
+    await page.getByLabel("Até", { exact: true }).fill("2026-11-17");
     await fitted("dashboard");
+    await page
+      .getByRole("button", { name: "Detalhar dia 16/11/2026", exact: true })
+      .first()
+      .click();
+    await page
+      .locator(".day-details")
+      .getByLabel("Data operacional", { exact: true })
+      .selectOption("2026-11-17");
+    if (process.env.UI_SCREENSHOT_DIR) {
+      await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true });
+      await page.evaluate(() => {
+        document.activeElement?.blur();
+        window.scrollTo(0, 0);
+      });
+      await page.screenshot({
+        path: process.env.UI_SCREENSHOT_DIR + "/dashboard-" + width + ".png",
+        fullPage: true,
+      });
+    }
+    async function navigate(name) {
+      const menu = page.getByRole("button", { name: "Menu", exact: true });
+      if (await menu.isVisible()) await menu.click();
+      await page
+        .getByRole("navigation", { name: "Navegação principal", exact: true })
+        .getByRole("button", { name, exact: true })
+        .click();
+    }
     for (const name of [
+      "Acompanhamento",
       "Produção",
       "Paradas",
       "CAP e metas",
@@ -311,15 +394,72 @@ try {
       "Acessos",
       "Ajuda com o site",
     ]) {
-      await page
-        .getByRole("navigation")
-        .getByRole("button", { name, exact: true })
-        .click();
+      await navigate(name);
       await page
         .getByRole("heading", { name, exact: true, level: 1 })
         .waitFor();
+      if (name === "Produção") {
+        const [download] = await Promise.all([
+          page.waitForEvent("download"),
+          page.getByRole("link", { name: "Baixar Excel", exact: true }).click(),
+        ]);
+        assert.equal(download.suggestedFilename(), "synthetic.xlsx");
+      }
       if (["Produção", "Paradas"].includes(name))
         await page.getByRole("button", { name: "Novo", exact: true }).click();
+      if (name === "Acompanhamento") {
+        await page
+          .getByRole("heading", { name: "Etapa seguinte", exact: true })
+          .waitFor();
+        if (width <= 640) {
+          await page
+            .locator(".board-mobile details")
+            .last()
+            .locator("summary")
+            .click();
+          assert.match(
+            await page.locator(".board-mobile details").last().innerText(),
+            /0/,
+          );
+        }
+        if (process.env.UI_SCREENSHOT_DIR) {
+          await page.evaluate(() => {
+            document.activeElement?.blur();
+            window.scrollTo(0, 0);
+          });
+          await page.screenshot({
+            path: process.env.UI_SCREENSHOT_DIR + "/board-" + width + ".png",
+            fullPage: true,
+          });
+        }
+      }
+      if (name === "Ajuda com o site") {
+        const search = page.getByRole("searchbox", {
+          name: "O que você precisa fazer?",
+          exact: true,
+        });
+        await search.fill("WBS");
+        await page
+          .getByRole("heading", { name: "Acessos e suporte", exact: true })
+          .waitFor();
+        await search.fill("nenhum-topico-sintetico");
+        await page
+          .getByText("Nenhum tópico encontrado. Tente outra palavra.", {
+            exact: true,
+          })
+          .waitFor();
+        await search.fill("");
+        if (process.env.UI_SCREENSHOT_DIR) {
+          await page.evaluate(() => {
+            document.activeElement?.blur();
+            window.scrollTo(0, 0);
+          });
+          await page.screenshot({
+            path: process.env.UI_SCREENSHOT_DIR + "/help-" + width + ".png",
+            fullPage: true,
+          });
+        }
+      }
       if (name === "CAP e metas") {
         await page
           .getByLabel("Vincular linha e etapa", { exact: true })
@@ -338,6 +478,20 @@ try {
           .first()
           .waitFor({ state: "attached" });
       }
+      if (name === "CAP e metas") {
+        const date = page.getByLabel("Válido a partir de", { exact: true });
+        const previous = await date.inputValue();
+        await date.fill("2099-01-01");
+        await page
+          .getByText("Serviço indisponível. Tente novamente em instantes.", {
+            exact: true,
+          })
+          .waitFor();
+        assert.equal(await page.locator(".target-grid").count(), 0);
+        assert.equal(await page.locator("#target-editor").count(), 0);
+        await date.fill(previous);
+        await page.locator(".target-grid").waitFor();
+      }
       await fitted(name);
     }
     await page
@@ -354,28 +508,104 @@ try {
     await page
       .getByRole("heading", { name: "Evolución", exact: true, level: 1 })
       .waitFor();
+    await page.getByLabel("Idioma", { exact: true }).selectOption("pt-BR");
+    await page.goto(base + "/help");
+    await page
+      .getByRole("heading", { name: "Ajuda com o site", exact: true, level: 1 })
+      .waitFor();
+    await page
+      .getByRole("button", { name: "Painel de produção", exact: true })
+      .click();
+    await page
+      .getByRole("heading", { name: "Evolução", exact: true, level: 1 })
+      .waitFor();
+    await page.waitForURL(base + "/");
+    assert.equal(new URL(page.url()).pathname, "/");
     assert.deepEqual(pageErrors, []);
     console.log(
       `Responsive views, forms, help/logo and languages passed: ${width}x${height}`,
     );
     await context.close();
   }
-  const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-    }),
-    page = await context.newPage();
-  await page.goto(base);
-  await page
-    .getByRole("link", { name: "Entrar com conta corporativa" })
-    .waitFor();
-  assert.equal(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-    true,
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+    [768, 1024],
+    [1366, 600],
+    [1440, 900],
+  ]) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await page.goto(base);
+    await page
+      .getByRole("link", { name: "Entrar com conta corporativa", exact: true })
+      .waitFor();
+    const size = await page.evaluate(() => ({
+      width: innerWidth,
+      height: innerHeight,
+      scrollWidth: document.documentElement.scrollWidth,
+      scrollHeight: document.documentElement.scrollHeight,
+    }));
+    assert.ok(size.scrollWidth <= size.width, JSON.stringify(size));
+    assert.ok(
+      size.scrollHeight <= size.height + 1,
+      "Login requires vertical scrolling: " + JSON.stringify(size),
+    );
+    await page.getByAltText("Motor WEG em funcionamento").waitFor();
+    assert.equal(
+      await page
+        .getByAltText("Motor WEG em funcionamento")
+        .evaluate((image) => image.complete && image.naturalWidth > 0),
+      true,
+    );
+    if (process.env.UI_SCREENSHOT_DIR) {
+      await page.evaluate(() => {
+        document.activeElement?.blur();
+        window.scrollTo(0, 0);
+      });
+      await page.screenshot({
+        path: process.env.UI_SCREENSHOT_DIR + "/login-" + width + ".png",
+        fullPage: true,
+      });
+    }
+    await page
+      .getByRole("link", { name: "Ajuda com o site", exact: true })
+      .first()
+      .click();
+    await page
+      .getByRole("heading", { name: "Ajuda com o site", exact: true, level: 1 })
+      .waitFor();
+    await page
+      .getByRole("button", { name: "Painel de produção", exact: true })
+      .click();
+    assert.match(page.url(), /\/help$/);
+    await page
+      .getByRole("link", { name: "Voltar ao painel", exact: true })
+      .click();
+    await page
+      .getByRole("link", { name: "Entrar com conta corporativa", exact: true })
+      .waitFor();
+    console.log(
+      "Login fits viewport and unauthenticated help/logo passed: " +
+        width +
+        "x" +
+        height,
+    );
+    await context.close();
+  }
+  const reduced = await browser.newContext({
+    viewport: { width: 375, height: 812 },
+    reducedMotion: "reduce",
+  });
+  const reducedPage = await reduced.newPage();
+  await reducedPage.goto(base);
+  const motor = reducedPage.getByAltText("Motor WEG em funcionamento");
+  await motor.waitFor();
+  assert.match(
+    await motor.evaluate((image) => image.currentSrc),
+    /weg-motor-poster.webp$/,
   );
-  console.log("Unauthenticated login rendered without horizontal overflow");
-  await context.close();
+  await reduced.close();
 } finally {
   if (browser) await browser.close();
   child.kill("SIGTERM");

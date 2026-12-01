@@ -79,6 +79,8 @@ export interface RecordRow {
 export interface SummaryRow {
   date: string;
   lineStageId: string;
+  stageId?: string;
+  lineId?: string;
   line: string;
   stage: string;
   shift: string;

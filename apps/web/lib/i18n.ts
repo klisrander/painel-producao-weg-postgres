@@ -1,5 +1,7 @@
 import type { Locale } from "@panel/contracts";
+import { experienceCopy } from "./experience-copy";
 export const pt = {
+  ...experienceCopy["pt-BR"],
   title: "Painel de produção",
   tagline: "Precisão em cada etapa, o futuro que nos move.",
   subtitle: "Resultados, metas e evolução da sua área.",
@@ -204,6 +206,7 @@ export const pt = {
 export type Key = keyof typeof pt;
 const en: Record<Key, string> = {
   ...pt,
+  ...experienceCopy["en-US"],
   title: "Production dashboard",
   tagline: "Precision at every stage, the future that drives us.",
   subtitle: "Results, targets and progress for your area.",
@@ -402,6 +405,7 @@ const en: Record<Key, string> = {
 };
 const es: Record<Key, string> = {
   ...en,
+  ...experienceCopy["es-ES"],
   title: "Panel de producción",
   tagline: "Precisión en cada etapa, el futuro que nos mueve.",
   subtitle: "Resultados, metas y evolución de su área.",
