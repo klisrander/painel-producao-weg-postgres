@@ -125,6 +125,28 @@ class Api {
       );
     res.send(await this.ops.export(r.principal, q));
   }
+  @Get("export/:kind/:format") @Require("reports.export") async exportReport(
+    @Req() r: AuthRequest,
+    @Query() q: unknown,
+    @Param("kind") kind: string,
+    @Param("format") format: string,
+    @Res() res: Response,
+  ) {
+    const report = await this.ops.exportReport(
+      r.principal,
+      q,
+      `${kind}.${format}`,
+    );
+    res
+      .type(report.mime)
+      .setHeader(
+        "Content-Disposition",
+        `attachment; filename="${report.filename}"`,
+      );
+    res.send(
+      typeof report.data === "string" ? report.data : Buffer.from(report.data),
+    );
+  }
   @Get("plans") @Require("plans.read") plans(
     @Req() r: AuthRequest,
     @Query("areaId") a: string,

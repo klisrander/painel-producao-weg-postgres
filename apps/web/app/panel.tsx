@@ -25,6 +25,14 @@ import type {
 } from "../lib/types";
 import { api, today, datePart, download, numeric } from "../lib/client";
 import { PlanEditor } from "./plans";
+import Link from "next/link";
+import { useRouter, usePathname } from "next/navigation";
+import { Help } from "./help";
+import { Icon, MotorAnimation } from "./experience";
+import { EvolutionChart, ProductionBoard, StageStats } from "./monitoring";
+import { stageGroups, displayDate, localizedRows } from "../lib/summary";
+import { metrics } from "@panel/domain";
+export { EvolutionChart as Chart } from "./monitoring";
 export type T = (key: string) => string;
 export function Field({
   label,
@@ -79,101 +87,19 @@ export function Select({
     </Field>
   );
 }
-export function Chart({
-  rows,
-  t,
-  locale,
+export default function Panel({
+  initialSection = "dashboard",
 }: {
-  rows: SummaryRow[];
-  t: T;
-  locale: Locale;
+  initialSection?: string;
 }) {
-  const dates = [...new Set(rows.map((r) => r.date))].sort(),
-    shifts = [...new Map(rows.map((r) => [r.shiftId, r.shift])).entries()];
-  const max = Math.max(
-    1,
-    ...dates.flatMap((d) =>
-      shifts.map(([id]) =>
-        rows
-          .filter((r) => r.date === d && r.shiftId === id)
-          .reduce((n, r) => n + r.quantity, 0),
-      ),
-    ),
-  );
-  return (
-    <div className="chart">
-      <svg viewBox="0 0 800 250" role="img" aria-label={t("dashboard")}>
-        <line x1="45" x2="780" y1="210" y2="210" stroke="#c3d1de" />
-        {shifts.map(([id, name], index) => {
-          const color = ["#005b99", "#00a7b8", "#e59827", "#8759b6"][index % 4];
-          return (
-            <g key={id}>
-              <polyline
-                fill="none"
-                stroke={color}
-                strokeWidth="3"
-                points={dates
-                  .map(
-                    (d, i) =>
-                      `${50 + (i * 720) / Math.max(1, dates.length - 1)},${205 - (rows.filter((r) => r.date === d && r.shiftId === id).reduce((n, r) => n + r.quantity, 0) / max) * 170}`,
-                  )
-                  .join(" ")}
-              />
-              {dates.map((d, i) => (
-                <circle
-                  key={d}
-                  cx={50 + (i * 720) / Math.max(1, dates.length - 1)}
-                  cy={
-                    205 -
-                    (rows
-                      .filter((r) => r.date === d && r.shiftId === id)
-                      .reduce((n, r) => n + r.quantity, 0) /
-                      max) *
-                      170
-                  }
-                  r="4"
-                  fill={color}
-                >
-                  <title>
-                    {name} · {d}:{" "}
-                    {rows
-                      .filter((r) => r.date === d && r.shiftId === id)
-                      .reduce((n, r) => n + r.quantity, 0)
-                      .toLocaleString(locale)}
-                  </title>
-                </circle>
-              ))}
-              <text x={50 + index * 180} y="20" fill={color} fontSize="13">
-                {name}
-              </text>
-            </g>
-          );
-        })}
-        {dates
-          .filter(
-            (_, i) => i === 0 || i === dates.length - 1 || dates.length < 10,
-          )
-          .map((d) => (
-            <text
-              key={d}
-              x={50 + (dates.indexOf(d) * 720) / Math.max(1, dates.length - 1)}
-              y="235"
-              textAnchor="middle"
-              fontSize="11"
-            >
-              {d.slice(5)}
-            </text>
-          ))}
-      </svg>
-    </div>
-  );
-}
-export default function Panel() {
+  const router = useRouter(),
+    pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [locale, setLocale] = useState<Locale>("pt-BR"),
     [principal, setPrincipal] = useState<Principal | null>(null),
     [checking, setChecking] = useState(true),
     [tree, setTree] = useState<Organization[]>([]),
-    [section, setSection] = useState("dashboard"),
+    [section, setSection] = useState(initialSection),
     [msg, setMsg] = useState(""),
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0);
@@ -230,6 +156,11 @@ export default function Panel() {
     document.documentElement.lang = locale;
     localStorage.setItem("panel-language", locale);
   }, [locale]);
+  useEffect(() => {
+    document.title =
+      (section === "help" ? t("help") : principal ? t(section) : t("title")) +
+      " | WEG";
+  }, [section, principal, t]);
   useEffect(() => {
     if (!organization && tree.length) setOrg(tree[0].id);
   }, [tree, organization]);
@@ -295,6 +226,7 @@ export default function Panel() {
   }
   const nav: [string, Key, Permission?][] = [
     ["dashboard", "dashboard", "production.read"],
+    ["board", "board", "production.read"],
     ["production", "production", "production.read"],
     ["stops", "stops", "stops.read"],
     ["targets", "targets", "targets.manage"],
@@ -307,22 +239,34 @@ export default function Panel() {
   ];
   return (
     <>
-      <header>
+      <a className="skip-link" href="#workspaceContent">
+        {t("skipContent")}
+      </a>
+      <header className="site-header">
         <button
           className="brand"
           onClick={() => {
-            if (principal) setSection("dashboard");
+            if (principal) {
+              setSection("dashboard");
+              setMenuOpen(false);
+              if (pathname !== "/") router.push("/");
+            }
           }}
           aria-label={t("title")}
         >
-          <img
-            className="brand-mark"
-            src="/brand/weg-white.svg"
-            alt="WEG"
-            width="56"
-            height="40"
-          />
-          <span>{t("title")}</span>
+          <span className="brand-tile">
+            <img
+              className="brand-mark"
+              src="/brand/weg-white.svg"
+              alt="WEG"
+              width="56"
+              height="40"
+            />
+          </span>
+          <span className="brand-copy">
+            <strong>{t("industrialOperations")}</strong>
+            <small>{t("productionControl")}</small>
+          </span>
         </button>
         <div className="header-actions">
           <select
@@ -356,356 +300,463 @@ export default function Panel() {
         </div>
       </header>
       {checking ? (
-        <main>
+        <main id="workspaceContent" className="checking-session">
           <p role="status">{t("loading")}</p>
         </main>
+      ) : !principal && section === "help" ? (
+        <main id="workspaceContent" className="public-help">
+          <div className="page-title">
+            <h1>{t("help")}</h1>
+            <Link className="button secondary" href="/">
+              {t("backToPanel")}
+            </Link>
+          </div>
+          <Help t={t} locale={locale} />
+        </main>
       ) : !principal ? (
-        <main className="welcome">
+        <main id="workspaceContent" className="welcome">
           <section className="hero">
-            <p className="eyebrow">{t("title")}</p>
+            <img
+              className="intro-logo"
+              src="/brand/weg-white.svg"
+              alt="WEG"
+              width="70"
+              height="48"
+            />
+            <p className="eyebrow">{t("productionControl")}</p>
             <h1>{t("tagline")}</h1>
             <p>{t("subtitle")}</p>
-            <img
-              className="motor"
-              src="/brand/weg-motor-animation.webp"
-              alt=""
-              width="640"
-              height="360"
-            />
+            <MotorAnimation t={t} />
           </section>
           <section className="sign-in">
-            <h2>{t("login")}</h2>
-            <p>{t("accessHelp")}</p>
-            {msg && <p role="alert">{t(msg)}</p>}
+            <p className="eyebrow">{t("corporateAccess")}</p>
+            <h2>{t("welcome")}</h2>
+            <p>{t("corporateWelcome")}</p>
+            {msg && (
+              <p className="notice" role="alert">
+                {t(msg)}
+              </p>
+            )}
             <a className="button" href="/api/auth/login">
               {t("login")}
             </a>
-            <button
-              className="link"
-              onClick={() =>
-                setSection(section === "help" ? "dashboard" : "help")
-              }
-            >
+            <p className="muted">{t("sessionProtection")}</p>
+            <Link className="login-help" href="/help">
               {t("help")}
-            </button>
-            {section === "help" && <Help t={t} />}
-            <p className="muted">{t("lastActivity")}</p>
+            </Link>
           </section>
         </main>
       ) : (
-        <>
-          <nav aria-label={t("title")}>
-            {nav
-              .filter(([, , permission]) => !permission || can(permission))
-              .map(([key, label]) => (
-                <button
-                  key={key}
-                  className={section === key ? "active" : ""}
-                  onClick={() => {
-                    setSection(key);
-                    setMsg("");
-                  }}
-                >
-                  {t(label)}
-                </button>
-              ))}
-          </nav>
-          <main>
-            <div className="page-title">
-              <div>
-                <p className="eyebrow">{principal.name}</p>
-                <h1>{t(section)}</h1>
-              </div>
-              <button onClick={reload}>{t("refresh")}</button>
-            </div>
-            {msg && (
-              <div
-                className={
-                  msg === "saved" || msg === "queued"
-                    ? "notice success"
-                    : "notice"
+        <div className="workspace">
+          <aside className={"sidebar" + (menuOpen ? " is-open" : "")}>
+            <button
+              id="menuToggle"
+              className="menu-toggle secondary"
+              aria-expanded={menuOpen}
+              aria-controls="panelNavigation"
+              onClick={() => setMenuOpen(!menuOpen)}
+            >
+              <Icon name="menu" />
+              {t(menuOpen ? "closeMenu" : "menu")}
+            </button>
+            <nav
+              id="panelNavigation"
+              className="app-navigation"
+              aria-label={t("navigation")}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  setMenuOpen(false);
+                  document.getElementById("menuToggle")?.focus();
                 }
-                role="status"
-              >
-                {t(msg)}
+              }}
+            >
+              {(
+                [
+                  [
+                    "navOperations",
+                    ["dashboard", "board", "production", "stops"],
+                  ],
+                  ["navManagement", ["targets", "plans", "email"]],
+                  ["navAdministration", ["settings", "audit"]],
+                  ["navSupport", ["access", "help"]],
+                ] as [string, string[]][]
+              ).map(([group, keys]) => {
+                const entries = nav.filter(
+                  ([key, , permission]) =>
+                    keys.includes(key) && (!permission || can(permission)),
+                );
+                return entries.length ? (
+                  <div className="nav-group" key={group}>
+                    <p>{t(group)}</p>
+                    {entries.map(([key, label]) => (
+                      <button
+                        key={key}
+                        className={section === key ? "active" : ""}
+                        aria-current={section === key ? "page" : undefined}
+                        onClick={() => {
+                          setSection(key);
+                          setMenuOpen(false);
+                          setMsg("");
+                        }}
+                      >
+                        <Icon name={key} />
+                        <span>{t(label)}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null;
+              })}
+            </nav>
+          </aside>
+          <main id="workspaceContent" className="workspace-main">
+            <div className="page-content" key={section}>
+              <div className="page-title">
+                <div>
+                  <p className="eyebrow">{principal.name}</p>
+                  <h1>{t(section)}</h1>
+                </div>
+                {!["help", "access"].includes(section) && (
+                  <button onClick={reload}>{t("refresh")}</button>
+                )}
               </div>
-            )}
-            <section className="filters card">
-              <Select
-                label={t("organization")}
-                value={organizationId}
-                onChange={setOrg}
-                options={tree}
-              />
-              <Select
-                label={t("unit")}
-                value={unitId}
-                onChange={setUnit}
-                options={organization?.units || []}
-              />
-              <Select
-                label={t("factory")}
-                value={factoryId}
-                onChange={setFactory}
-                options={unit?.factories || []}
-              />
-              <Select
-                label={t("area")}
-                value={areaId}
-                onChange={setArea}
-                options={factory?.areas || []}
-              />
-              {!["settings", "access", "help"].includes(section) && (
+              {msg && (
+                <div
+                  className={
+                    msg === "saved" || msg === "queued"
+                      ? "notice success"
+                      : "notice"
+                  }
+                  role="status"
+                >
+                  {t(msg)}
+                </div>
+              )}
+              {!["help", "access"].includes(section) && (
                 <>
-                  <Select
-                    label={t("stage")}
-                    value={stageId}
-                    onChange={setStage}
-                    options={
-                      area?.stages.map((v) => ({ ...v, name: display(v) })) ||
-                      []
-                    }
-                    all={t("all")}
-                  />
-                  <Select
-                    label={t("line")}
-                    value={lineId}
-                    onChange={setLine}
-                    options={area?.lines || []}
-                    all={t("all")}
-                  />
-                  <Select
-                    label={t("shift")}
-                    value={shiftId}
-                    onChange={setShift}
-                    options={unit?.shifts || []}
-                    all={t("all")}
-                  />
-                  <Field label={t("from")}>
-                    <input
-                      type="date"
-                      value={from}
-                      onChange={(e) => setFrom(e.target.value)}
-                      required
-                    />
-                  </Field>
-                  <Field label={t("to")}>
-                    <input
-                      type="date"
-                      value={to}
-                      min={from}
-                      onChange={(e) => setTo(e.target.value)}
-                      required
-                    />
-                  </Field>
+                  <details className="context-picker card">
+                    <summary>
+                      <span className="context-label">{t("location")}</span>
+                      <strong>
+                        {[unit?.name, factory?.name, area?.name]
+                          .filter(Boolean)
+                          .join(" / ") || t("organization")}
+                      </strong>
+                      <span className="context-change">
+                        {t("changeLocation")}
+                      </span>
+                    </summary>
+                    <div className="filters">
+                      <Select
+                        label={t("organization")}
+                        value={organizationId}
+                        onChange={setOrg}
+                        options={tree}
+                      />
+                      <Select
+                        label={t("unit")}
+                        value={unitId}
+                        onChange={setUnit}
+                        options={organization?.units || []}
+                      />
+                      <Select
+                        label={t("factory")}
+                        value={factoryId}
+                        onChange={setFactory}
+                        options={unit?.factories || []}
+                      />
+                      <Select
+                        label={t("area")}
+                        value={areaId}
+                        onChange={setArea}
+                        options={factory?.areas || []}
+                      />
+                    </div>
+                  </details>
+                  {section !== "settings" && (
+                    <section className="filters query-filters card">
+                      <Select
+                        label={t("stage")}
+                        value={stageId}
+                        onChange={setStage}
+                        options={
+                          area?.stages.map((v) => ({
+                            ...v,
+                            name: display(v),
+                          })) || []
+                        }
+                        all={t("all")}
+                      />
+                      <Select
+                        label={t("line")}
+                        value={lineId}
+                        onChange={setLine}
+                        options={area?.lines || []}
+                        all={t("all")}
+                      />
+                      <Select
+                        label={t("shift")}
+                        value={shiftId}
+                        onChange={setShift}
+                        options={unit?.shifts || []}
+                        all={t("all")}
+                      />
+                      <Field label={t("from")}>
+                        <input
+                          type="date"
+                          value={from}
+                          onChange={(e) => setFrom(e.target.value)}
+                          required
+                        />
+                      </Field>
+                      <Field label={t("to")}>
+                        <input
+                          type="date"
+                          value={to}
+                          min={from}
+                          onChange={(e) => setTo(e.target.value)}
+                          required
+                        />
+                      </Field>
+                    </section>
+                  )}
                 </>
               )}
-            </section>
-            {section === "help" ? (
-              <Help t={t} />
-            ) : section === "access" ? (
-              <section className="card">
-                <h2>{t("access")}</h2>
-                <p>{t("accessHelp")}</p>
-                <p>
-                  {t("unit")}:{" "}
-                  {principal.global
-                    ? t("all")
-                    : principal.scopes.join(", ") || "—"}
-                </p>
-              </section>
-            ) : section === "settings" ? (
-              <Settings
-                t={t}
-                tree={tree}
-                unit={unit}
-                area={area}
-                run={run}
-                refresh={refreshTree}
-                global={principal.global}
-                busy={busy}
-              />
-            ) : !area || !unit ? (
-              <p className="notice">{t("noAccess")}</p>
-            ) : section === "dashboard" ? (
-              <Dashboard
-                key={query + revision}
-                query={query}
-                t={t}
-                locale={locale}
-                can={can}
-                run={run}
-              />
-            ) : section === "production" || section === "stops" ? (
-              <Entries
-                key={section + query + revision}
-                stops={section === "stops"}
-                t={t}
-                query={query}
-                area={area}
-                unit={unit}
-                can={can}
-                busy={busy}
-                run={run}
-              />
-            ) : section === "targets" ? (
-              <Targets
-                key={areaId + revision}
-                area={area}
-                unit={unit}
-                t={t}
-                run={run}
-                busy={busy}
-              />
-            ) : section === "plans" ? (
-              <PlanEditor
-                key={areaId + revision}
-                t={t}
-                locale={locale}
-                area={area}
-                canEdit={can("plans.manage")}
-                run={run}
-                busy={busy}
-              />
-            ) : section === "email" ? (
-              <Emails
-                key={unitId + revision}
-                t={t}
-                unit={unit}
-                query={query}
-                run={run}
-                busy={busy}
-              />
-            ) : section === "audit" ? (
-              <Audit key={unitId + revision} unit={unit} t={t} />
-            ) : null}
+              {section === "help" ? (
+                <Help t={t} locale={locale} />
+              ) : section === "access" ? (
+                <section className="card">
+                  <h2>{t("access")}</h2>
+                  <p>{t("accessHelp")}</p>
+                  <p>
+                    {t("unit")}:{" "}
+                    {principal.global
+                      ? t("all")
+                      : tree
+                          .flatMap((org) => org.units.map((unit) => unit.name))
+                          .join(", ") || "—"}
+                  </p>
+                </section>
+              ) : section === "settings" ? (
+                <Settings
+                  t={t}
+                  tree={tree}
+                  unit={unit}
+                  area={area}
+                  run={run}
+                  refresh={refreshTree}
+                  global={principal.global}
+                  busy={busy}
+                />
+              ) : !area || !unit ? (
+                <p className="notice">{t("noAccess")}</p>
+              ) : section === "board" ? (
+                <ProductionBoard
+                  key={query + revision}
+                  query={query}
+                  unit={unit}
+                  area={area}
+                  t={t}
+                  locale={locale}
+                />
+              ) : section === "dashboard" ? (
+                <Dashboard
+                  key={query + revision}
+                  query={query}
+                  t={t}
+                  locale={locale}
+                  area={area}
+                  can={can}
+                  run={run}
+                />
+              ) : section === "production" || section === "stops" ? (
+                <Entries
+                  key={section + query + revision}
+                  stops={section === "stops"}
+                  t={t}
+                  locale={locale}
+                  query={query}
+                  area={area}
+                  unit={unit}
+                  can={can}
+                  busy={busy}
+                  run={run}
+                />
+              ) : section === "targets" ? (
+                <Targets
+                  key={areaId}
+                  area={area}
+                  unit={unit}
+                  t={t}
+                  locale={locale}
+                  revision={revision}
+                  run={run}
+                  busy={busy}
+                />
+              ) : section === "plans" ? (
+                <PlanEditor
+                  key={areaId + revision}
+                  t={t}
+                  locale={locale}
+                  area={area}
+                  canEdit={can("plans.manage")}
+                  run={run}
+                  busy={busy}
+                />
+              ) : section === "email" ? (
+                <Emails
+                  key={unitId + revision}
+                  t={t}
+                  unit={unit}
+                  query={query}
+                  run={run}
+                  busy={busy}
+                />
+              ) : section === "audit" ? (
+                <Audit key={unitId + revision} unit={unit} t={t} />
+              ) : null}
+            </div>
           </main>
-        </>
+        </div>
       )}
-      <footer>
-        {t("title")} ·{" "}
-        <button className="link" onClick={() => setSection("help")}>
-          {t("help")}
-        </button>
+      <footer className="site-footer">
+        {t("title")} · <Link href="/help">{t("help")}</Link>
       </footer>
     </>
-  );
-}
-function Help({ t }: { t: T }) {
-  return (
-    <section className="card help">
-      {[1, 2, 3, 4, 5, 6].map((n, i) => (
-        <details key={n} open={i === 0}>
-          <summary>
-            {t(
-              [
-                "startGuide",
-                "productionGuide",
-                "targetsGuide",
-                "stopsGuide",
-                "plansGuide",
-                "supportGuide",
-              ][i],
-            )}
-          </summary>
-          <p>{t("guide" + n)}</p>
-        </details>
-      ))}
-    </section>
   );
 }
 function Dashboard({
   query,
   t,
   locale,
+  area,
   can,
-  run,
 }: {
   query: string;
   t: T;
   locale: Locale;
+  area: Area;
   can: (p: Permission) => boolean;
   run: (a: () => Promise<unknown>, s?: string) => void;
 }) {
   const [data, setData] = useState<Summary | null>(null),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [selectedDate, setSelectedDate] = useState("");
   useEffect(() => {
+    let active = true;
     api<Summary>("summary?" + query)
-      .then(setData)
-      .catch((e) => setError(e.message));
+      .then((value) => {
+        if (active) setData(value);
+      })
+      .catch((error) => {
+        if (active) setError(error.message);
+      });
+    return () => {
+      active = false;
+    };
   }, [query]);
   if (error) return <p role="alert">{t(error)}</p>;
-  if (!data) return <p>{t("loading")}</p>;
+  if (!data) return <p role="status">{t("loading")}</p>;
+  if (!data.rows.length) return <p className="notice">{t("empty")}</p>;
+  const rows = localizedRows(data.rows, area.stages, locale);
+  const groups = stageGroups(rows),
+    dates = [...new Set(data.rows.map((row) => row.date))].sort();
+  const date = dates.includes(selectedDate) ? selectedDate : dates.at(-1)!;
   return (
     <>
-      <div className="stats">
-        {[
-          ["quantity", data.quantity],
-          ["defects", data.defects],
-          [
-            "ppm",
-            data.quantity
-              ? Math.round((data.defects / data.quantity) * 1e6)
-              : 0,
-          ],
-        ].map(([label, value]) => (
-          <div className="card" key={label}>
-            <span>{t(String(label))}</span>
-            <strong>{Number(value).toLocaleString(locale)}</strong>
-          </div>
-        ))}
-      </div>
-      <section className="card">
-        <div className="toolbar">
-          <h2>{t("dashboard")}</h2>
-          {can("reports.export") && (
+      <div className="toolbar">
+        <p className="coverage-note">{t("separateStages")}</p>
+        {can("reports.export") && (
+          <div className="button-row">
+            <a
+              className="button secondary"
+              href={
+                "/api/backend/export/summary/xlsx?" +
+                query +
+                "&locale=" +
+                locale
+              }
+            >
+              {t("exportExcel")}
+            </a>
             <a
               className="button secondary"
               href={"/api/backend/export?" + query}
             >
               {t("export")}
             </a>
-          )}
+          </div>
+        )}
+      </div>
+      {groups.map((group) => (
+        <section
+          className="monitoring-stage"
+          key={group.id}
+          aria-label={group.name}
+        >
+          <h2 className="stage-title">{group.name}</h2>
+          <StageStats rows={group.rows} t={t} locale={locale} />
+          <div className="card">
+            <EvolutionChart
+              rows={group.rows}
+              t={t}
+              locale={locale}
+              selected={date}
+              onSelect={setSelectedDate}
+            />
+          </div>
+        </section>
+      ))}
+      <section className="card day-details">
+        <div className="toolbar">
+          <h2>{t("selectedDay")}</h2>
+          <Select
+            label={t("date")}
+            value={date}
+            onChange={setSelectedDate}
+            options={dates.map((value) => ({
+              id: value,
+              name: displayDate(value, locale),
+            }))}
+          />
         </div>
-        <Chart rows={data.rows} t={t} locale={locale} />
-        {!data.rows.length ? (
-          <p>{t("empty")}</p>
-        ) : (
-          <div className="summary-list">
-            {data.rows.map((r, i) => (
-              <details key={i}>
+        <div className="summary-list">
+          {rows
+            .filter((row) => row.date === date)
+            .map((row) => (
+              <details key={row.lineStageId + row.shiftId}>
                 <summary>
                   <span>
-                    {r.date} · {r.line} · {r.stage} · {r.shift}
+                    {row.line} · {row.stage} · {row.shift}
                   </span>
-                  <strong>{r.quantity.toLocaleString(locale)}</strong>
+                  <strong>{row.quantity.toLocaleString(locale)}</strong>
                 </summary>
                 <div className="data-grid">
                   {[
-                    ["defects", r.defects],
-                    ["capacity", r.capacity],
-                    ["target", r.metrics.target],
+                    ["defects", row.defects],
+                    ["capacity", row.capacity],
+                    ["target", row.metrics.target],
                     [
                       "efficiency",
-                      r.metrics.efficiency == null
+                      row.metrics.efficiency == null
                         ? "—"
-                        : r.metrics.efficiency.toFixed(1) + "%",
+                        : row.metrics.efficiency.toLocaleString(locale, {
+                            maximumFractionDigits: 1,
+                          }) + "%",
                     ],
-                    ["ppm", r.metrics.ppm],
+                    ["ppm", row.metrics.ppm],
                   ].map(([key, value]) => (
-                    <p key={key}>
+                    <p key={String(key)}>
                       <span>{t(String(key))}</span>
                       <b>{value ?? "—"}</b>
                     </p>
                   ))}
                 </div>
-                {r.mixedTargets && (
+                {row.mixedTargets && (
                   <p className="notice">{t("mixedTargets")}</p>
                 )}
               </details>
             ))}
-          </div>
-        )}
+        </div>
       </section>
     </>
   );
@@ -713,6 +764,7 @@ function Dashboard({
 function Entries({
   stops,
   t,
+  locale,
   query,
   area,
   unit,
@@ -722,6 +774,7 @@ function Entries({
 }: {
   stops: boolean;
   t: T;
+  locale: Locale;
   query: string;
   area: Area;
   unit: Unit;
@@ -748,6 +801,36 @@ function Entries({
     <section className="card">
       <div className="toolbar">
         <h2>{t(path)}</h2>
+        {can("reports.export") && (
+          <div className="button-row">
+            <a
+              className="button secondary"
+              href={
+                "/api/backend/export/" +
+                path +
+                "/xlsx?" +
+                query +
+                "&locale=" +
+                locale
+              }
+            >
+              {t("exportExcel")}
+            </a>
+            <a
+              className="button secondary"
+              href={
+                "/api/backend/export/" +
+                path +
+                "/csv?" +
+                query +
+                "&locale=" +
+                locale
+              }
+            >
+              {t("export")}
+            </a>
+          </div>
+        )}
         {can(stops ? "stops.create" : "production.create") && (
           <button
             onClick={() => {
@@ -759,6 +842,7 @@ function Entries({
           </button>
         )}
       </div>
+      {can("reports.export") && <p className="muted">{t("exportHelp")}</p>}
       {stops && <p className="muted">{t("stopHelp")}</p>}
       {show && (
         <EntryForm
@@ -1087,12 +1171,16 @@ function Targets({
   area,
   unit,
   t,
+  locale,
+  revision,
   run,
   busy,
 }: {
   area: Area;
   unit: Unit;
   t: T;
+  locale: Locale;
+  revision: number;
   run: (a: () => Promise<unknown>) => void;
   busy: boolean;
 }) {
@@ -1100,12 +1188,27 @@ function Targets({
     [schedules, setSchedules] = useState<Target[]>([]),
     [lineStage, setLS] = useState(""),
     [shift, setShift] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [loading, setLoading] = useState(true);
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    setSchedules([]);
     api<Target[]>("targets?" + new URLSearchParams({ areaId: area.id, date }))
-      .then(setSchedules)
-      .catch((e) => setError(e.message));
-  }, [date, area.id]);
+      .then((value) => {
+        if (active) setSchedules(value);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [date, area.id, revision]);
   const options = area.lines.flatMap((l) =>
       l.stages.map((s) => ({
         id: s.id,
@@ -1145,8 +1248,96 @@ function Targets({
           options={unit.shifts}
         />
       </div>
-      {lineStage && shift && (
+      <section className="target-overview" aria-label={t("turnOverview")}>
+        <h3>{t("turnOverview")}</h3>
+        <p className="muted">
+          {t("targetEffective")}: {displayDate(date, locale)}
+        </p>
+        {loading ? (
+          <p role="status">{t("loading")}</p>
+        ) : error ? null : (
+          <div className="target-grid">
+            {options.map((option) => (
+              <div className="target-line" key={option.id}>
+                <h4>{option.name}</h4>
+                <div className="target-shifts">
+                  {unit.shifts.map((currentShift) => {
+                    const version = schedules.find(
+                      (setting) =>
+                        setting.lineStageId === option.id &&
+                        setting.shiftId === currentShift.id,
+                    )?.versions[0];
+                    const target = version
+                      ? metrics(
+                          0,
+                          0,
+                          version.capacity,
+                          version.efficiencyPercent == null
+                            ? null
+                            : Number(version.efficiencyPercent),
+                          version.quantityTarget,
+                        ).target
+                      : null;
+                    return (
+                      <div className="target-cell" key={currentShift.id}>
+                        <strong>{currentShift.name}</strong>
+                        <p>
+                          {t("capacity")}:{" "}
+                          {version?.capacity?.toLocaleString(locale) ?? "—"}
+                        </p>
+                        <p>
+                          {t("rate")}:{" "}
+                          {version?.efficiencyPercent == null
+                            ? "—"
+                            : Number(version.efficiencyPercent).toLocaleString(
+                                locale,
+                              ) + "%"}
+                        </p>
+                        <p>
+                          {t("target")}: {target?.toLocaleString(locale) ?? "—"}
+                        </p>
+                        <p>
+                          {!version
+                            ? t("noTarget")
+                            : version.enabled
+                              ? t("targetConfigured")
+                              : t("notScheduled")}
+                        </p>
+                        <button
+                          className="secondary"
+                          type="button"
+                          aria-label={
+                            t("edit") +
+                            " · " +
+                            option.name +
+                            " · " +
+                            currentShift.name
+                          }
+                          onClick={() => {
+                            setLS(option.id);
+                            setShift(currentShift.id);
+                            requestAnimationFrame(() =>
+                              document
+                                .getElementById("target-editor")
+                                ?.scrollIntoView({ block: "start" }),
+                            );
+                          }}
+                        >
+                          {t("edit")}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      {lineStage && shift && !loading && !error && (
         <form
+          id="target-editor"
+          className="target-editor editor"
           key={lineStage + shift + (v?.id || "") + date}
           onSubmit={(e) => {
             e.preventDefault();
@@ -1205,6 +1396,7 @@ function Targets({
           <p className="muted">
             {t("version")}: {schedule?.revision || 0}
           </p>
+          <p className="muted">{t("revisionHistory")}</p>
         </form>
       )}
     </section>

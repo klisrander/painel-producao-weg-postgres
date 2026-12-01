@@ -19,6 +19,7 @@ import { metrics, project, isoDate, csv } from "@panel/domain";
 import { Database } from "./db.js";
 import { inUnit, can } from "./policy.js";
 import * as input from "./input.js";
+import { renderReport, type ReportCell, type ReportKind } from "./reports.js";
 type Tx = Prisma.TransactionClient;
 const duration = (r: {
   reportedDurationMinutes: number | null;
@@ -755,6 +756,8 @@ export class Operations {
       {
         date: string;
         lineStageId: string;
+        lineId: string;
+        stageId: string;
         line: string;
         stage: string;
         shift: string;
@@ -778,6 +781,8 @@ export class Operations {
         g = {
           date,
           lineStageId: r.lineStageId,
+          lineId: ls.lineId,
+          stageId: ls.stageId,
           line: ls.line.name,
           stage: ls.stage.name,
           shift: shiftMap.get(r.shiftId)!.name,
@@ -869,6 +874,120 @@ export class Operations {
       ]),
     ]);
   }
+  async exportReport(p: Principal, query: unknown, file: string) {
+    this.permission(p, "reports.export");
+    const match = /^(summary|production|stops)\.(xlsx|csv)$/.exec(file);
+    if (!match) bad("validation_failed");
+    const kind = match[1] as ReportKind,
+      format = match[2] as "xlsx" | "csv";
+    this.permission(p, kind === "stops" ? "stops.read" : "production.read");
+    const { locale } = z
+      .object({ locale: z.enum(["pt-BR", "en-US", "es-ES"]).default("pt-BR") })
+      .parse(query);
+    const { q, a } = await this.filter(p, query);
+    let rows: ReportCell[][];
+    if (kind === "summary") {
+      const summary = await this.summary(p, query);
+      rows = summary.rows.map((row) => [
+        row.date,
+        row.line,
+        row.stage,
+        row.shift,
+        row.quantity,
+        row.defects,
+        row.capacity,
+        row.rate,
+        row.metrics.target,
+        row.metrics.efficiency,
+        row.metrics.ppm,
+        row.mixedTargets,
+      ]);
+    } else if (kind === "production") {
+      const records = await this.db.productionEntry.findMany({
+        where: this.whereProduction(q),
+        take: 50001,
+        orderBy: [
+          { operationDate: "desc" },
+          { createdAt: "desc" },
+          { id: "asc" },
+        ],
+        include: {
+          lineStage: { include: { line: true, stage: true } },
+          shift: true,
+          targetVersion: true,
+          actor: { select: { displayName: true } },
+        },
+      });
+      if (records.length > 50000) bad("reduce_interval");
+      rows = records.map((row) => {
+        const rate = row.targetVersion?.efficiencyPercent?.toNumber() ?? null;
+        const metric = metrics(
+          row.quantity,
+          row.defects,
+          row.targetVersion?.capacity ?? null,
+          rate,
+          row.targetVersion?.quantityTarget ?? null,
+        );
+        return [
+          isoDate(row.operationDate),
+          row.lineStage.line.name,
+          row.lineStage.stage.name,
+          row.shift.name,
+          row.quantity,
+          row.defects,
+          metric.capacity,
+          rate,
+          metric.target,
+          metric.efficiency,
+          metric.ppm,
+          row.recovery,
+          row.actor.displayName,
+        ];
+      });
+    } else {
+      const records = await this.db.stopEntry.findMany({
+        where: {
+          operationDate: { gte: day(q.from), lte: day(q.to) },
+          equipment: {
+            line: { areaId: q.areaId, ...(q.lineId ? { id: q.lineId } : {}) },
+          },
+          ...(q.shiftId ? { shiftId: q.shiftId } : {}),
+        },
+        take: 50001,
+        orderBy: [
+          { operationDate: "desc" },
+          { createdAt: "desc" },
+          { id: "asc" },
+        ],
+        include: {
+          equipment: { include: { line: true } },
+          reason: true,
+          shift: true,
+          actor: { select: { displayName: true } },
+        },
+      });
+      if (records.length > 50000) bad("reduce_interval");
+      rows = records.map((row) => [
+        isoDate(row.operationDate),
+        row.equipment.line.name,
+        row.equipment.name,
+        row.equipment.workCenter,
+        row.reason.name,
+        row.shift.name,
+        duration(row),
+        row.startedAt?.toISOString() ?? null,
+        row.endedAt?.toISOString() ?? null,
+        row.comment,
+        row.actor.displayName,
+      ]);
+    }
+    return renderReport(kind, format, locale, rows, {
+      area: a.name,
+      from: q.from,
+      to: q.to,
+    });
+  }
+
   async plans(p: Principal, areaId: string) {
     this.permission(p, "plans.read");
     await this.area(p, areaId);

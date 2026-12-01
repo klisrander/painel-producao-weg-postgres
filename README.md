@@ -9,8 +9,9 @@ Aplicação separada da versão atualmente em operação. Esta base usa **Next.j
 - Modelo lógico e físico normalizado: organização → unidade → fábrica → área → linha; etapas, equipamentos e turnos pertencem ao contexto correto.
 - Lançamentos de produção e paradas, edição com autorização no servidor, paginação e auditoria. Horários reais são opcionais em relatórios antigos; o sistema não inventa horários.
 - CAP e metas versionadas por linha, etapa, turno e vigência. O histórico referencia a versão usada no lançamento.
-- Evolução conjunta dos turnos, detalhes, indicadores, CSV e projeções de recuperação do atraso com cenários, revisões, ações e custos. Exportação Excel da projeção com gráfico.
+- Acompanhamento por linha e turno, evolução por etapa com seleção de dia, indicadores e exportações Excel/CSV de produção, paradas e resumo. Projeções de recuperação do atraso com cenários, revisões, ações, custos e Excel com gráfico.
 - Interface responsiva com dicionários em português, inglês e espanhol e traduções de nomes de etapas e motivos.
+- Ajuda com busca, tutoriais e perguntas frequentes em `/help`, disponível também pelo endereço `/ajuda`.
 - OIDC Authorization Code + PKCE, state, nonce e assinatura do ID token. Tokens ficam cifrados em sessões técnicas no Redis, sem acesso pelo JavaScript do navegador. Redis não administra identidade nem concessões.
 - Roles **e** grupos externos são exigidos conjuntamente; o escopo de unidade é validado em cada consulta e alteração. Não há papel administrador implícito. Introspecção de tokens é obrigatória em produção.
 - E-mail operacional por SMTP com TLS e fila transacional. Não existe recuperação de senha local. Envio desativado por padrão.
@@ -71,6 +72,7 @@ O teste de integração é ignorado se sua URL não estiver configurada; a CI co
 
 ## Documentação para a TI
 
+- [Comparação com o painel publicado e atualização da experiência corporativa](docs/comparacao-site-publicado.md)
 - [Modelo lógico, normalização e dicionário](docs/modelo-dados.md)
 - [Keycloak, WBS e sessões](docs/keycloak.md)
 - [Implantação, GitLab, Docker, Kubernetes e e-mail](docs/implantacao.md)
