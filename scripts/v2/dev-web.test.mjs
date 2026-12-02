@@ -92,6 +92,11 @@ for (const { bundler, autoSso } of [
           signal: AbortSignal.timeout(30000),
         });
         assert.equal(page.status, autoSso ? 307 : 200, output);
+        if (!autoSso)
+          assert.match(
+            page.headers.get("content-security-policy") || "",
+            /script-src[^;]*'unsafe-eval'/,
+          );
         if (autoSso)
           assert.equal(
             page.headers.get("location"),
