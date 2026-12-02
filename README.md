@@ -13,6 +13,7 @@ Aplicação separada da versão atualmente em operação. Esta base usa **Next.j
 - Interface responsiva com dicionários em português, inglês e espanhol e traduções de nomes de etapas e motivos.
 - Ajuda com busca, tutoriais e perguntas frequentes em `/help`, disponível também pelo endereço `/ajuda`.
 - OIDC Authorization Code + PKCE, state, nonce e assinatura do ID token. Tokens ficam cifrados em sessões técnicas no Redis, sem acesso pelo JavaScript do navegador. Redis não administra identidade nem concessões.
+- Entrada automática opcional com `OIDC_AUTO_SSO=true`: aproveita uma sessão Keycloak existente e retorna à entrada corporativa quando há interação pendente. Configuração e limites em [Keycloak e SSO](docs/keycloak.md#entrada-automática-com-sso).
 - Roles **e** grupos externos são exigidos conjuntamente; o escopo de unidade é validado em cada consulta e alteração. Não há papel administrador implícito. Introspecção de tokens é obrigatória em produção.
 - E-mail operacional por SMTP com TLS e fila transacional. Não existe recuperação de senha local. Envio desativado por padrão.
 - Dockerfiles, pipeline GitLab e manifestos Kubernetes/Kustomize com ambientes de homologação e produção. A integração com os templates/esteiras oficiais WEG permanece pendente.

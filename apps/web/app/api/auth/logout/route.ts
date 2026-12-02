@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import * as oidc from "openid-client";
 import { provider, getSession, removeSession } from "../../../../lib/session";
 import {
+  pauseAutoSso,
+  SIGNED_OUT_PAUSE_SECONDS,
+} from "../../../../lib/auto-sso";
+import {
   sameOrigin,
   cookieHeader,
   cookieName,
@@ -25,5 +29,6 @@ export async function POST(req: Request) {
     ? NextResponse.json({ url: destination })
     : NextResponse.redirect(destination, 303);
   res.headers.set("Set-Cookie", cookieHeader(cookieName(), "", 0));
+  pauseAutoSso(res, SIGNED_OUT_PAUSE_SECONDS);
   return res;
 }

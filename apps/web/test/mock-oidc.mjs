@@ -25,6 +25,7 @@ export async function mockProvider() {
           authorization_endpoint: issuer + "/authorize",
           token_endpoint: issuer + "/token",
           jwks_uri: issuer + "/jwks",
+          end_session_endpoint: issuer + "/logout",
           response_types_supported: ["code"],
           subject_types_supported: ["public"],
           id_token_signing_alg_values_supported: ["RS256"],

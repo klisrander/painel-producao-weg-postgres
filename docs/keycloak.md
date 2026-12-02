@@ -15,6 +15,26 @@ A TI deve fornecer issuer/realm, client ID Web confidencial, segredo no cofre, a
 
 A autenticação Windows/AD/Kerberos é realizada pela federação já existente no Keycloak WEG. A aplicação não coleta senha Windows e não implementa validação própria de AD.
 
+## Entrada automática com SSO
+
+`OIDC_AUTO_SSO=true` habilita a tentativa automática de autenticação ao abrir a página inicial. O padrão em `.env.example` e no ConfigMap Kubernetes é `false`; habilitar por ambiente após configurar e homologar Keycloak e Redis. A variável é lida em runtime, inclusive quando a imagem Web foi construída com o recurso desabilitado.
+
+Ao receber uma visita sem sessão local, o servidor redireciona para o mesmo fluxo OIDC com `prompt=none`. Se o navegador já tiver uma sessão utilizável no Keycloak, o código é trocado no servidor e o painel abre sem solicitar credenciais. Há uma navegação de ida e volta ao provedor. A implementação mantém PKCE, state, nonce, assinatura e cookies HttpOnly; tokens continuam cifrados no Redis.
+
+Se o provedor exigir login, seleção de conta, consentimento ou outra interação, a aplicação retorna à tela de entrada e mantém o botão **Entrar com conta corporativa**. Esses resultados só são tratados como retorno esperado depois da validação de state pelo cliente OIDC. Erros de assinatura, nonce, state ou falhas inesperadas continuam sendo falhas de autenticação.
+
+Uma tentativa automática e qualquer falha pausam novas tentativas naquele navegador por dez minutos, por cookie técnico. O botão de entrada continua disponível durante a pausa. Uma autenticação bem-sucedida limpa a pausa. Depois de **Sair**, a entrada automática fica pausada por oito horas naquele navegador, para respeitar a saída explícita mesmo se o logout do provedor estiver indisponível. O usuário pode entrar novamente pelo botão a qualquer momento.
+
+Uma sessão local válida evita nova ida ao provedor. Leituras em segundo plano e expiração da sessão não iniciam SSO automaticamente: a tentativa ocorre na navegação à página inicial. A página de ajuda permanece acessível sem disparar login. O recurso não concede permissões ou substitui as concessões WBS.
+
+A tentativa usa navegação principal; não depende de iframe ou cookies de terceiros. O `silent check-sso` do adaptador JavaScript do Keycloak usa iframe e está sujeito a restrições de privacidade do navegador. Esta aplicação mantém a arquitetura BFF, sem mover tokens ou credenciais do client para o JavaScript do navegador.
+
+Para uma primeira entrada sem formulário usando somente o login do Windows, a TI deve confirmar a configuração de Kerberos/SPNEGO, federação AD e políticas do navegador corporativo. `prompt=none` não cria uma identidade a partir do Windows nem elimina etapas de MFA/consentimento exigidas pelo provedor. Sem sessão SSO utilizável, a aplicação apresenta a entrada corporativa normal.
+
+Referências: [OpenID Connect, parâmetro prompt](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest), [limitações do adaptador JavaScript Keycloak](https://www.keycloak.org/securing-apps/javascript-adapter) e [Kerberos no Keycloak](https://www.keycloak.org/docs/latest/server_admin/#_kerberos).
+
+Homologar em QA: sessão Keycloak existente; navegador sem sessão; MFA/consentimento pendente; state adulterado; falha do Redis/provedor; saída explícita; sessão local expirada; ajuda pública; e acesso recusado por falta de roles/grupos/escopos. Os testes locais com provedor simulado não comprovam a configuração WEG.
+
 ## Concessão pelo WBS
 
 Copiar o contrato vazio de `config/access-mapping.example.json` para arquivo privado ou ConfigMap. `config/access-mapping.synthetic.json` contém apenas exemplos fictícios para demonstrar o formato; **não são nomes de roles/grupos WEG**.
