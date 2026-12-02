@@ -11,6 +11,39 @@ O inicializador carrega o `.env` da raiz e abre o Next.js na porta 3000. Acesse 
 
 Se ainda não preparou as dependências, siga o README: instalar com `npm.cmd ci --ignore-scripts`, gerar o Prisma e compilar o projeto. O arquivo `.env` pode ser criado a partir de `.env.example` preservando configurações locais já existentes.
 
+## Login retorna `auth=unavailable` e `session_store_unavailable`
+
+`session_store_unavailable` indica uma falha de conexão, TLS, autenticação ou comando no Redis. O fluxo de login guarda state, nonce e PKCE no Redis antes de redirecionar ao Keycloak, e depois mantém as sessões cifradas nesse serviço. Apenas preencher `REDIS_URL` não instala nem inicia o Redis. Uma resposta 401 de `/api/auth/session` é esperada enquanto não houver sessão autenticada.
+
+Se `REDIS_URL=redis://localhost:6379`, deve haver um Redis na máquina que executa o Next.js. Se o Docker estiver instalado, em execução e autorizado pela TI, uma instância exclusiva para o teste local pode ser iniciada com:
+
+```powershell
+docker run --name painel-redis-dev -p 127.0.0.1:6379:6379 -d redis:8-alpine
+docker exec painel-redis-dev redis-cli ping
+```
+
+O segundo comando deve retornar `PONG`. Nesse caso, configurar:
+
+```dotenv
+REDIS_URL=redis://127.0.0.1:6379
+```
+
+Se esse container já existir e estiver parado, usar `docker start painel-redis-dev`. Em outro momento, `docker stop painel-redis-dev` encerra somente esse container. O comando de criação publica a porta apenas em loopback. Não é necessário iniciar PostgreSQL local quando o banco DEV é fornecido pela WEG.
+
+Se o Docker não estiver liberado, solicitar à TI um Redis DEV acessível pela máquina, com host, porta, usuário/ACL, senha e requisitos de TLS/CA. Preencher a URL do serviço aprovado; para TLS, usar `rediss://`. Codificar caracteres reservados do usuário/senha para URL. Usar o canal seguro da TI para credenciais. Para uma CA privada do Redis/Keycloak em Node.js, configurar a cadeia aprovada no ambiente, por exemplo com `NODE_EXTRA_CA_CERTS`; isso é distinto da configuração de certificados do Prisma.
+
+Confirmar também que `SESSION_ENCRYPTION_KEY` contém 32 bytes aleatórios em base64url. A chave pode ser gerada localmente com:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+Copiar o resultado somente para o `.env` privado. Após alterar o arquivo, encerrar a interface com Ctrl+C e executar `npm.cmd run dev:web` novamente. Os próximos erros de autenticação, caso ocorram, devem ser investigados a partir do resultado desse novo teste, sem compartilhar segredos ou tokens.
+
+## Aviso de `eval()` e Content Security Policy
+
+O React usa `eval()` para recursos de depuração no desenvolvimento. A política em `apps/web/proxy.ts` permite `'unsafe-eval'` somente quando `NODE_ENV=development`, mantendo nonce por requisição. O build/servidor com `NODE_ENV=production` não recebe essa permissão. Esse ajuste é independente da disponibilidade do Redis.
+
 ## Erro `--env-file= is not allowed in NODE_OPTIONS`
 
 Na versão do Next.js utilizada, o comando direto `node --env-file=.env ... next dev ...` pode causar o erro mesmo sem `NODE_OPTIONS` nas variáveis de usuário ou de sistema do Windows. O Next combina os argumentos do Node e encaminha a opção ao processo filho por `NODE_OPTIONS`, onde `--env-file` é proibido.
