@@ -9,9 +9,13 @@ import { createServer } from "node:net";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
-for (const bundler of ["webpack", "turbopack"]) {
+for (const { bundler, autoSso } of [
+  { bundler: "webpack", autoSso: false },
+  { bundler: "turbopack", autoSso: false },
+  { bundler: "webpack", autoSso: true },
+]) {
   test(
-    `Next development (${bundler}) loads a root env file and serves HTTP routes`,
+    `Next development (${bundler}, auto SSO ${autoSso}) loads a root env file and serves HTTP routes`,
     { timeout: 120000 },
     async () => {
       const temporary = await mkdtemp(join(tmpdir(), "panel-dev-web-"));
@@ -23,7 +27,7 @@ for (const bundler of ["webpack", "turbopack"]) {
       const envFile = join(temporary, "local.env");
       await writeFile(
         envFile,
-        `APP_URL=${base}\nOIDC_CLIENT_ID=\nOIDC_CLIENT_SECRET=\n`,
+        `APP_URL=${base}\nOIDC_CLIENT_ID=\nOIDC_CLIENT_SECRET=\nOIDC_AUTO_SSO=${autoSso}\n`,
       );
       const env = {
         ...process.env,
@@ -39,6 +43,7 @@ for (const bundler of ["webpack", "turbopack"]) {
         "OIDC_ISSUER",
         "OIDC_CLIENT_ID",
         "OIDC_CLIENT_SECRET",
+        "OIDC_AUTO_SSO",
       ])
         delete env[name];
       let output = "";
@@ -83,19 +88,50 @@ for (const bundler of ["webpack", "turbopack"]) {
         }
         assert.equal(ready, true, output);
         const page = await fetch(base, {
-          signal: AbortSignal.timeout(30000),
-        });
-        assert.equal(page.status, 200, output);
-        await page.text();
-        const response = await fetch(base + "/api/auth/login", {
           redirect: "manual",
           signal: AbortSignal.timeout(30000),
         });
+        assert.equal(page.status, autoSso ? 307 : 200, output);
+        if (autoSso)
+          assert.equal(
+            page.headers.get("location"),
+            "/api/auth/login?mode=silent",
+            output,
+          );
+        await page.text();
+        const response = await fetch(
+          base + "/api/auth/login" + (autoSso ? "?mode=silent" : ""),
+          {
+            redirect: "manual",
+            signal: AbortSignal.timeout(30000),
+          },
+        );
         assert.equal(
           response.headers.get("location"),
           base + "/?auth=unavailable",
           output,
         );
+        if (autoSso) {
+          const pause = response.headers
+            .getSetCookie()
+            .find((value) => value.startsWith("panel-sso-pause="))
+            ?.split(";")[0];
+          assert.ok(pause, output);
+          const fallback = await fetch(base, {
+            redirect: "manual",
+            headers: { cookie: pause },
+            signal: AbortSignal.timeout(30000),
+          });
+          assert.equal(fallback.status, 200, output);
+          assert.equal(fallback.headers.get("location"), null, output);
+          assert.doesNotMatch(await fallback.text(), /http-equiv="refresh"/i);
+          const help = await fetch(base + "/help", {
+            redirect: "manual",
+            signal: AbortSignal.timeout(30000),
+          });
+          assert.equal(help.status, 200, output);
+          await help.text();
+        }
         assert.doesNotMatch(
           output,
           /--env-file= is not allowed in NODE_OPTIONS/,

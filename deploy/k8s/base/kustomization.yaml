@@ -17,6 +17,7 @@ configMapGenerator:
       - OIDC_ISSUER=https://keycloak.example.invalid/realms/REPLACE_ME
       - OIDC_CLIENT_ID=REPLACE_ME_WEB_CLIENT
       - OIDC_API_AUDIENCE=REPLACE_ME_API_AUDIENCE
+      - OIDC_AUTO_SSO=false
       - OIDC_INTROSPECTION_ENABLED=true
       - ACCESS_MAPPING_FILE=/etc/panel/access-mapping.json
       - MAIL_ENABLED=false
