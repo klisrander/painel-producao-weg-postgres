@@ -20,6 +20,43 @@ export const Require = (permission: Permission) =>
 export const Public = () => SetMetadata("public", true);
 export const CONFIG = Symbol("CONFIG");
 export type Config = ReturnType<typeof configuration>;
+function diagnoseTokenRejection(error: unknown) {
+  if (process.env.NODE_ENV !== "development") return;
+  const e = error as {
+    code?: string;
+    claim?: string;
+    cause?: { code?: string };
+  };
+  const known: Record<string, string> = {
+    ERR_JWT_EXPIRED: "token_expired",
+    ERR_JWS_SIGNATURE_VERIFICATION_FAILED: "signature_invalid",
+    ERR_JWKS_NO_MATCHING_KEY: "signing_key_missing",
+    ERR_JWKS_TIMEOUT: "jwks_unavailable",
+    ERR_JOSE_ALG_NOT_ALLOWED: "algorithm_rejected",
+  };
+  let reason = Object.hasOwn(known, e?.code || "")
+    ? known[e.code!]
+    : "validation_failed";
+  if (e?.code === "ERR_JWT_CLAIM_VALIDATION_FAILED")
+    reason =
+      e.claim === "aud"
+        ? "audience_mismatch"
+        : e.claim === "iss"
+          ? "issuer_mismatch"
+          : "claims_invalid";
+  const tlsCodes = [
+    "SELF_SIGNED_CERT_IN_CHAIN",
+    "DEPTH_ZERO_SELF_SIGNED_CERT",
+    "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+    "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+    "CERT_HAS_EXPIRED",
+    "ERR_TLS_CERT_ALTNAME_INVALID",
+  ];
+  if ([e?.code, e?.cause?.code].some((code) => code && tlsCodes.includes(code)))
+    reason = "issuer_tls_error";
+  // Log only fixed categories. Errors can contain complete tokens or claims.
+  console.warn(JSON.stringify({ event: "auth_token_rejected", reason }));
+}
 @Injectable()
 export class AccessGuard implements CanActivate {
   private readonly jwks;
@@ -87,6 +124,7 @@ export class AccessGuard implements CanActivate {
       req.principal = principalFromClaims(payload, this.config.mapping);
     } catch (error) {
       if (error instanceof ServiceUnavailableException) throw error;
+      diagnoseTokenRejection(error);
       throw new UnauthorizedException({ code: "unauthenticated" });
     }
     const permission = this.reflector.getAllAndOverride<Permission>(

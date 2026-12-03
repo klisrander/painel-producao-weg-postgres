@@ -44,6 +44,20 @@ Copiar o resultado somente para o `.env` privado. Após alterar o arquivo, encer
 
 O React usa `eval()` para recursos de depuração no desenvolvimento. A política em `apps/web/proxy.ts` permite `'unsafe-eval'` somente quando `NODE_ENV=development`, mantendo nonce por requisição. O build/servidor com `NODE_ENV=production` não recebe essa permissão. Esse ajuste é independente da disponibilidade do Redis.
 
+`r.eval()` em `apps/web/lib/session.ts` executa Lua no servidor Redis para atualizar a sessão e proteger a renovação de tokens. Esse comando não executa JavaScript no navegador e não é controlado pela CSP. A rota de consulta de sessão usa `getSession(req)` sem renovar a atividade do usuário.
+
+## Login corporativo retorna à tela de entrada com 401
+
+Antes do login, uma resposta 401 de `/api/auth/session` é esperada. Depois do callback, uma resposta 307 apenas indica redirecionamento; confira a sessão e os diagnósticos dos dois terminais. Em desenvolvimento, as falhas agora geram categorias fixas:
+
+- `auth_session_failed` com `local_session_missing`: não foi obtida uma sessão local utilizável. Conferir o cookie da origem usada no navegador, `APP_URL`, Redis, validade da sessão e a chave de cifragem.
+- `auth_session_failed` com `api_rejected` e status 401: a sessão local existe, mas o `/me` da API recusou o token. Conferir o diagnóstico no terminal da API.
+- `auth_token_rejected` com `audience_mismatch` ou `issuer_mismatch`: conferir os valores públicos `OIDC_API_AUDIENCE` e `OIDC_ISSUER` e os mappers aprovados no Keycloak. Audience identifica a API; a URI de redirecionamento com `/*` não substitui o valor esperado do token.
+- `auth_token_rejected` com `issuer_tls_error`, `signing_key_missing`, `jwks_unavailable` ou `token_expired`: conferir respectivamente a CA do provedor, chave de assinatura, acesso ao JWKS ou validade/horário do token.
+- `api_unavailable` ou `local_session_unavailable`, com status 503: conferir a disponibilidade/configuração da API ou do armazenamento local de sessão.
+
+As categorias não incluem tokens, cookies, códigos OIDC, perfis, grupos, segredos nem mensagens completas de exceção. Esses logs adicionais só são emitidos com `NODE_ENV=development`; as respostas públicas e as verificações de autenticação continuam iguais. Ao compartilhar logs, ocultar `code`, `state`, tokens e cookies das URLs de callback.
+
 ## Erro `--env-file= is not allowed in NODE_OPTIONS`
 
 Na versão do Next.js utilizada, o comando direto `node --env-file=.env ... next dev ...` pode causar o erro mesmo sem `NODE_OPTIONS` nas variáveis de usuário ou de sistema do Windows. O Next combina os argumentos do Node e encaminha a opção ao processo filho por `NODE_OPTIONS`, onde `--env-file` é proibido.

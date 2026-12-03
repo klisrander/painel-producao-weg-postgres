@@ -13,6 +13,8 @@ A TI deve fornecer issuer/realm, client ID Web confidencial, segredo no cofre, a
 - Scopes utilizados: `openid profile`. E-mail não é necessário para identificar/autenticar usuários.
 - Audience específica da API presente no access token. Não aceitar o ID token como credencial da API.
 
+`OIDC_ISSUER` identifica o realm que emite os tokens. `OIDC_API_AUDIENCE` identifica o serviço destinatário e deve corresponder a uma entrada de `aud` do **access token**. A URL do realm, a redirect URI e o Client ID do frontend não substituem a confirmação desse contrato: o Keycloak precisa emitir a audience aprovada para a API, por mapper Audience/Audience Resolve ou pelo padrão corporativo equivalente. O Client ID do frontend pode aparecer no ID token sem aparecer na audience do access token. Solicitar à TI o identificador destinado à API e o vínculo no token; não aceitar uma audience de outro serviço para contornar um 401.
+
 A autenticação Windows/AD/Kerberos é realizada pela federação já existente no Keycloak WEG. A aplicação não coleta senha Windows e não implementa validação própria de AD.
 
 ## Entrada automática com SSO
