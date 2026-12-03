@@ -11,6 +11,22 @@ O inicializador carrega o `.env` da raiz e abre o Next.js na porta 3000. Acesse 
 
 Se ainda não preparou as dependências, siga o README: instalar com `npm.cmd ci --ignore-scripts`, gerar o Prisma e compilar o projeto. O arquivo `.env` pode ser criado a partir de `.env.example` preservando configurações locais já existentes.
 
+## Iniciar a API com recarregamento automático
+
+Na pasta principal do projeto, em outro terminal, execute:
+
+```powershell
+npm.cmd run dev:api
+```
+
+O inicializador `scripts/v2/dev-api.mjs` carrega o `.env` da raiz antes de iniciar o TSX e os módulos da aplicação. A API continua com recarregamento automático e usa explicitamente `apps/api/tsconfig.json`, incluindo os decorators do NestJS. A pasta de execução permanece na raiz, para que caminhos como `ACCESS_MAPPING_FILE=./config/access-mapping.json` funcionem.
+
+O comando antigo `npm run dev -w apps/api` muda a pasta de execução para `apps/api`. Importar `dotenv/config` em `config.ts` pode então procurar o `.env` na pasta errada e também pode ocorrer depois de módulos que já leram o ambiente. Use o inicializador da raiz para garantir a ordem de carregamento.
+
+O inicializador aceita `PANEL_DEV_ENV_FILE`, como a interface. Variáveis já definidas no processo têm precedência. Reinicie o comando depois de alterar o arquivo de ambiente; mudanças no código são recarregadas automaticamente. Não registre valores de variáveis no terminal, pois podem incluir segredos.
+
+Confira `http://localhost:4000/health/live` para verificar o processo e `http://localhost:4000/health/ready` para verificar o acesso às tabelas. O comando não gera o Prisma, não aplica migrações e não cria permissões WBS. Uma falha TLS do banco é independente do carregamento do `.env`.
+
 ## Login retorna `auth=unavailable` e `session_store_unavailable`
 
 `session_store_unavailable` indica uma falha de conexão, TLS, autenticação ou comando no Redis. O fluxo de login guarda state, nonce e PKCE no Redis antes de redirecionar ao Keycloak, e depois mantém as sessões cifradas nesse serviço. Apenas preencher `REDIS_URL` não instala nem inicia o Redis. Uma resposta 401 de `/api/auth/session` é esperada enquanto não houver sessão autenticada.

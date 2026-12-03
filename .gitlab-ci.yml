@@ -26,6 +26,7 @@ verify:
     - npm run generate
     - npm run db:validate
     - npm run build
+    - npm run test:dev-api
     - npm run test:dev-web
     - npm run typecheck:tools
     - npm test

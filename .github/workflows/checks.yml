@@ -28,6 +28,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build -w packages/contracts
       - run: npm run build -w packages/domain
+      - run: npm run test:dev-api
       - run: npm run test:dev-web
   verify:
     runs-on: ubuntu-latest
@@ -60,6 +61,7 @@ jobs:
       - run: npm run generate
       - run: npm run db:validate
       - run: npm run build
+      - run: npm run test:dev-api
       - run: npm run test:dev-web
       - run: npm run typecheck:tools
       - run: npm test
