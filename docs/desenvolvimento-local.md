@@ -9,6 +9,8 @@ npm.cmd run dev:web
 
 O inicializador carrega o `.env` da raiz e abre o Next.js na porta 3000. Acesse `http://localhost:3000`. Para apenas conferir a tela de login, os serviços de banco e identidade podem ainda estar pendentes. O acesso autenticado depende de PostgreSQL, Redis e Keycloak/WBS configurados.
 
+Para navegar e experimentar as outras telas enquanto aguarda a audience ou os acessos corporativos, use `npm.cmd run dev:demo`. O comando abre uma janela separada com dados fictícios e alterações temporárias, sem acessar os serviços corporativos. Consulte o [roteiro da demonstração local](demonstracao-local.md).
+
 Se ainda não preparou as dependências, siga o README: instalar com `npm.cmd ci --ignore-scripts`, gerar o Prisma e compilar o projeto. O arquivo `.env` pode ser criado a partir de `.env.example` preservando configurações locais já existentes.
 
 ## Login retorna `auth=unavailable` e `session_store_unavailable`
