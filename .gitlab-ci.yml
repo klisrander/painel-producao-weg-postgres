@@ -29,10 +29,12 @@ verify:
     - npm run test:dev-web
     - npm run typecheck:tools
     - npm test
+    - npm run test:demo
     - npm run test:integration
     - npm run test:auth
     - npx playwright install --with-deps chromium
     - npm run test:ui
+    - npm run test:demo:ui
     - npm audit --omit=dev --audit-level=high
 package:
   stage: package

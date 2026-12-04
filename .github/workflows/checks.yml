@@ -29,6 +29,9 @@ jobs:
       - run: npm run build -w packages/contracts
       - run: npm run build -w packages/domain
       - run: npm run test:dev-web
+      - run: npm run test:demo
+      - run: npx playwright install chromium
+      - run: node scripts/v2/dev-demo.mjs --smoke
   verify:
     runs-on: ubuntu-latest
     services:
@@ -63,10 +66,12 @@ jobs:
       - run: npm run test:dev-web
       - run: npm run typecheck:tools
       - run: npm test
+      - run: npm run test:demo
       - run: npm run test:integration
       - run: npm run test:auth
       - run: npx playwright install --with-deps chromium
       - run: npm run test:ui
+      - run: npm run test:demo:ui
       - run: kubectl kustomize deploy/k8s/overlays/homologation > /tmp/homologation.yaml
       - run: kubectl kustomize deploy/k8s/overlays/production > /tmp/production.yaml
       - run: npm audit --omit=dev --audit-level=high
