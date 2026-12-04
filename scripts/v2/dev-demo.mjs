@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createDemoApi } from "./demo-api.mjs";
+import { catalogSummary, validateCatalog } from "./catalog.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const smoke = process.argv.includes("--smoke");
@@ -213,6 +214,17 @@ async function checkScreens(page) {
 }
 
 async function run() {
+  const catalogPath = process.env.PANEL_DEMO_CATALOG;
+  const catalog = catalogPath
+    ? validateCatalog(
+        JSON.parse(await readFile(resolve(root, catalogPath), "utf8")),
+      )
+    : undefined;
+  if (catalog)
+    console.log(
+      "Catálogo privado carregado:",
+      JSON.stringify(catalogSummary(catalog)),
+    );
   if (process.env.NODE_ENV === "production")
     throw Error(
       "A demonstração é exclusiva do computador de desenvolvimento. Não execute em produção.",
@@ -310,7 +322,7 @@ async function run() {
     serviceWorkers: "block",
     acceptDownloads: true,
   });
-  const demo = createDemoApi();
+  const demo = createDemoApi(undefined, catalog);
   await context.route("**/*", async (route) => {
     const request = route.request(),
       url = new URL(request.url());
@@ -365,6 +377,10 @@ async function run() {
     console.log(
       "Dados fictícios. Alterações temporárias. Nenhum acesso ao banco/Keycloak/Redis corporativo e nenhum e-mail enviado.",
     );
+    if (catalog)
+      console.log(
+        "Os cadastros vêm do seu arquivo privado; quantidades, CAP, metas e planos desta janela continuam simulados.",
+      );
     console.log(
       "Use o menu lateral para testar as telas. Feche a janela ou pressione Ctrl+C para encerrar.\n",
     );

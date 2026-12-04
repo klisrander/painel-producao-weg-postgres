@@ -1,6 +1,7 @@
 // In-memory responses for the dedicated Playwright demonstration window only.
 // This module is never imported by the Next.js routes or the NestJS API.
 import { randomUUID } from "node:crypto";
+import { catalogDemoTree } from "./catalog.mjs";
 import { permissions } from "../../packages/contracts/dist/index.js";
 import {
   metrics,
@@ -9,7 +10,10 @@ import {
   workbook,
 } from "../../packages/domain/dist/index.js";
 
-export function createDemoApi(today = new Date().toISOString().slice(0, 10)) {
+export function createDemoApi(
+  today = new Date().toISOString().slice(0, 10),
+  catalog,
+) {
   const id = randomUUID;
   const date = (offset) => {
     const value = new Date(today + "T12:00:00Z");
@@ -22,10 +26,10 @@ export function createDemoApi(today = new Date().toISOString().slice(0, 10)) {
     name,
     ...extra,
   });
-  const stages = ["Bobinagem", "Inserção"].map((name, i) =>
+  let stages = ["Bobinagem", "Inserção"].map((name, i) =>
     named("ET" + (i + 1), name, { translations: [] }),
   );
-  const area = named("A-DEMO", "Área de demonstração", { stages, lines: [] });
+  let area = named("A-DEMO", "Área de demonstração", { stages, lines: [] });
   stages.forEach((stage) => (stage.areaId = area.id));
   area.lines = [1, 2].map((n) => {
     const line = named("L" + n, "Linha 0" + n, { areaId: area.id });
@@ -43,19 +47,19 @@ export function createDemoApi(today = new Date().toISOString().slice(0, 10)) {
     ];
     return line;
   });
-  const shifts = [1, 2, 3].map((n) =>
+  let shifts = [1, 2, 3].map((n) =>
     named(String(n), n + "º turno", {
       startMinute: [300, 840, 1320][n - 1],
       endMinute: [840, 1320, 300][n - 1],
       calendarRules: [],
     }),
   );
-  const reasons = ["Manutenção", "Ajuste de máquina"].map((name, i) =>
+  let reasons = ["Manutenção", "Ajuste de máquina"].map((name, i) =>
     named("R" + (i + 1), name, { translations: [] }),
   );
-  const factory = named("F-DEMO", "Fábrica de demonstração", { areas: [area] });
+  let factory = named("F-DEMO", "Fábrica de demonstração", { areas: [area] });
   area.factoryId = factory.id;
-  const unit = named("U-DEMO", "Unidade de demonstração", {
+  let unit = named("U-DEMO", "Unidade de demonstração", {
     accessKey: "demo-unit",
     timeZone: "America/Sao_Paulo",
     shifts,
@@ -65,11 +69,23 @@ export function createDemoApi(today = new Date().toISOString().slice(0, 10)) {
   factory.unitId = unit.id;
   shifts.forEach((shift) => (shift.unitId = unit.id));
   reasons.forEach((reason) => (reason.unitId = unit.id));
-  const organization = named("ORG-DEMO", "Organização de demonstração", {
+  let organization = named("ORG-DEMO", "Organização de demonstração", {
     units: [unit],
   });
   unit.organizationId = organization.id;
-  const tree = [organization];
+  let tree = [organization];
+  if (catalog) {
+    tree = catalogDemoTree(catalog);
+    organization = tree[0];
+    unit = organization.units[0];
+    factory = unit.factories[0];
+    area = factory.areas[0];
+    stages = area.stages;
+    shifts = unit.shifts;
+    reasons = unit.reasons;
+    if (!shifts.length || !reasons.length)
+      throw Error("catalog_demo_requires_shifts_and_reasons");
+  }
   const principal = {
     issuer: "urn:panel:local-demo",
     subject: "fictional-demonstrator",
@@ -122,18 +138,20 @@ export function createDemoApi(today = new Date().toISOString().slice(0, 10)) {
       });
     }
   }
-  const stops = area.lines.map((line, n) => ({
-    id: id(),
-    operationDate: today,
-    equipmentId: line.equipment[0].id,
-    shiftId: shifts[n].id,
-    reasonId: reasons[n].id,
-    durationMinutes: 20 + n * 15,
-    comment: "Ocorrência fictícia para testar a tela",
-    version: 1,
-    startedAt: null,
-    endedAt: null,
-  }));
+  const stops = area.lines
+    .filter((line) => line.equipment.length)
+    .map((line, n) => ({
+      id: id(),
+      operationDate: today,
+      equipmentId: line.equipment[0].id,
+      shiftId: shifts[n % shifts.length].id,
+      reasonId: reasons[n % reasons.length].id,
+      durationMinutes: 20 + n * 15,
+      comment: "Ocorrência fictícia para testar a tela",
+      version: 1,
+      startedAt: null,
+      endedAt: null,
+    }));
   const costs = {
     hourly: 15,
     premium: 2,

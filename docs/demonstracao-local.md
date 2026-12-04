@@ -4,6 +4,8 @@ A demonstração abre o frontend real em uma **janela separada do Edge/Chrome**,
 
 As respostas são simuladas somente dentro dessa janela, pelo Playwright. A API NestJS, o Keycloak, o PostgreSQL e o Redis não são usados. A autenticação das rotas normais permanece intacta. Não é necessário alterar `.env`, audience, Prisma ou permissões WBS.
 
+Para usar os nomes de linhas e equipamentos do site atual em vez do catálogo fictício padrão, siga a [extração privada dos cadastros](catalogo-do-site.md). O arquivo é carregado por `PANEL_DEMO_CATALOG`; produção, CAP e planos da janela continuam simulados.
+
 ## Executar no computador WEG
 
 No PowerShell do VS Code, na pasta do projeto:

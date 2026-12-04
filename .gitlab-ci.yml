@@ -30,6 +30,8 @@ verify:
     - npm run typecheck:tools
     - npm test
     - npm run test:demo
+    - npm run test:catalog
+    - npm run test:catalog:db
     - npm run test:integration
     - npm run test:auth
     - npx playwright install --with-deps chromium
