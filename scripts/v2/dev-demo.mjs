@@ -77,6 +77,7 @@ async function checkScreens(page) {
     await navigate(name);
 
   await navigate("Produção");
+  await page.locator(".entry-list details").first().waitFor();
   const initial = await page.locator(".entry-list details").count();
   await page.getByRole("button", { name: "Novo", exact: true }).click();
   await page
@@ -385,7 +386,7 @@ try {
   await run();
 } catch (error) {
   if (!stopped) {
-    console.error(error.message);
+    console.error(smoke ? error.stack : error.message);
     process.exitCode = 1;
   }
 } finally {
